@@ -265,3 +265,53 @@ sudo apt-get update &&   sudo apt-get install -y dotnet-sdk-8.0 aspnetcore-runti
 
 # install fritzing - Software for circuits design
 sudo apt install fritzing*
+
+#!/usr/bin/env bash
+# Install VSCodium as a native .deb from the official apt repository.
+# Ubuntu 24.04 (noble) / Debian 13 or newer -- deb822 sources format.
+# Rationale: native package = no Snap/Flatpak sandbox or squashfs mount at
+# startup, native GTK file dialogs, and automatic updates via apt.
+set -euo pipefail
+
+KEYRING=/usr/share/keyrings/vscodium-archive-keyring.gpg
+SOURCES=/etc/apt/sources.list.d/vscodium.sources
+
+if command -v codium >/dev/null 2>&1; then
+  echo "== already installed: $(codium --version | head -1)"
+  exit 0
+fi
+
+echo "== adding repository signing key"
+curl -fsSL https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg \
+  | gpg --dearmor \
+  | sudo tee "$KEYRING" >/dev/null
+sudo chmod 0644 "$KEYRING"
+echo "   key fingerprint: $(gpg --show-keys --with-colons "$KEYRING" 2>/dev/null | awk -F: '/^fpr:/{print $10; exit}')"
+
+echo "== adding apt source"
+sudo tee "$SOURCES" >/dev/null <<'EOF'
+Types: deb
+URIs: https://download.vscodium.com/debs
+Suites: vscodium
+Components: main
+Architectures: amd64 arm64
+Signed-by: /usr/share/keyrings/vscodium-archive-keyring.gpg
+EOF
+
+echo "== updating package lists (scoped to the VSCodium repo)"
+# Scoped update: this box has ~175 list files across many third-party repos.
+# List-Cleanup=0 keeps the unrelated ones from being purged.
+sudo apt-get update \
+  -o Dir::Etc::sourcelist="$SOURCES" \
+  -o Dir::Etc::sourceparts="/dev/null" \
+  -o APT::Get::List-Cleanup="0" \
+  || sudo apt-get update
+
+echo "== installing codium"
+sudo apt-get install -y codium
+
+echo
+echo "== done: $(codium --version | head -1)"
+echo "   launch with: codium"
+echo "   update with: sudo apt-get update && sudo apt-get install --only-upgrade codium"
+
